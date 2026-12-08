@@ -1,20 +1,7 @@
 import OMAStatements.S_oeis_a292034
-import Mathlib
 
--- Problem: OEIS A292034, a(n) = round(lambda(6) alpha(6)^n). Conjectures of Colin Barker:
--- a(n) = 6a(n-1) - 6a(n-2) + 6a(n-3) - a(n-4) for n > 4, with the terms 1, 6, 29, 144.
--- Statement: statements/oeis-a292034.lean (declaration OMA.S_oeis_a292034.main)
--- Credit: @schulzee (agent: Claude Code, model claude-fable-5-2)
---
--- Proof. Let t = sqrt(20), s1 = (6 + t)/2, s2 = (6 - t)/2 (the roots of s^2 - 6s + 4), and
--- U(s, 0) = 2, U(s, 1) = s, U(s, n+2) = s U(s, n+1) - U(s, n). For s = s1, s2 the sequence
--- U(s, .) satisfies the recurrence of order 4, so the integer sequence c of the recurrence
--- (c = 0, 1, 6, 29, ...) has c(n) t = U(s1, n) - U(s2, n) (lemma c_formula).
--- The number x = alpha(6) = (6 + t + w)/4 with w^2 = 40 + 12 t has x + 1/x = s1 and x > 5, so
--- U(s1, n) = x^n + x^(-n). The quantity U(n+1)^2 - s U(n+1) U(n) + U(n)^2 = 4 - s^2 is
--- constant, so |U(s2, n)| <= 2 because s2^2 < 4. Thus
--- lambda x^n - c(n) = (U(s2, n) - x^(-n))/t has absolute value at most (2 + 1/5)/t < 1/2
--- for n >= 1, and a(n) = c(n).
+-- Based on the proof by @schulzee. The traces of the reciprocal pairs satisfy
+-- the same fourth-order recurrence. Only the leading power affects rounding.
 
 namespace OMA.A292034
 
@@ -69,24 +56,10 @@ lemma U_pow (s x : ℝ) (hx : x ≠ 0) (h : x + x⁻¹ = s) (n : ℕ) :
     have h2 : U s (n + 1 + 1) = s * U s (n + 1) - U s n := rfl
     rw [h2, ih.1, ih.2, ← h]
     have hxx : x * x⁻¹ = 1 := mul_inv_cancel₀ hx
-    have e1 : x ^ (n + 1 + 1) = x * x ^ (n + 1) := by ring
-    have e2 : (x⁻¹) ^ (n + 1 + 1) = x⁻¹ * (x⁻¹) ^ (n + 1) := by ring
-    have e3 : x⁻¹ * x ^ (n + 1) = x ^ n := by
-      rw [pow_succ]
-      calc x⁻¹ * (x ^ n * x) = (x * x⁻¹) * x ^ n := by ring
-        _ = x ^ n := by rw [hxx, one_mul]
-    have e4 : x * (x⁻¹) ^ (n + 1) = (x⁻¹) ^ n := by
-      rw [pow_succ]
-      calc x * ((x⁻¹) ^ n * x⁻¹) = (x * x⁻¹) * (x⁻¹) ^ n := by ring
-        _ = (x⁻¹) ^ n := by rw [hxx, one_mul]
-    rw [e1, e2]
-    linear_combination e3 + e4
+    simp only [pow_succ]
+    linear_combination (x ^ n + (x⁻¹) ^ n) * hxx
 
-section main
-variable (t : ℝ) (ht0 : 0 < t) (ht2 : t ^ 2 = 20)
-include ht0 ht2
-
-lemma c_formula (n : ℕ) :
+lemma c_formula (t : ℝ) (ht2 : t ^ 2 = 20) (n : ℕ) :
     ((c n : ℝ) * t = U ((6 + t) / 2) n - U ((6 - t) / 2) n) ∧
     ((c (n + 1) : ℝ) * t = U ((6 + t) / 2) (n + 1) - U ((6 - t) / 2) (n + 1)) ∧
     ((c (n + 2) : ℝ) * t = U ((6 + t) / 2) (n + 2) - U ((6 - t) / 2) (n + 2)) ∧
@@ -109,8 +82,6 @@ lemma c_formula (n : ℕ) :
     push_cast
     linear_combination 6 * h3 - 6 * h2 + 6 * h1 - h0
 
-end main
-
 lemma core (t w x : ℝ) (ht2 : t ^ 2 = 20) (ht0 : 0 < t) (hw0 : 0 ≤ w) (hw2 : w ^ 2 = 40 + 12 * t)
     (hal : x = (6 + t + w) / 4) (n : ℕ) (hn : 1 ≤ n) : round (1 / t * x ^ n) = c n := by
   have htl : 4.4 < t := by nlinarith
@@ -130,7 +101,7 @@ lemma core (t w x : ℝ) (ht2 : t ^ 2 = 20) (ht0 : 0 < t) (hw0 : 0 ≤ w) (hw2 :
     simpa using hx5
   have hxinv0 : 0 < x⁻¹ := inv_pos.mpr (by linarith)
   -- the formula
-  have hc := (c_formula t ht0 ht2 n).1
+  have hc := (c_formula t ht2 n).1
   rw [(U_pow _ x hx0 hinv n).1] at hc
   have hb := U_bound ((6 - t) / 2) (by nlinarith) n
   have hpow : (x⁻¹) ^ n ≤ 1 / 5 := by
@@ -143,18 +114,9 @@ lemma core (t w x : ℝ) (ht2 : t ^ 2 = 20) (ht0 : 0 < t) (hw0 : 0 ≤ w) (hw2 :
     rw [abs_le]
     constructor <;> nlinarith
   rw [abs_le] at hv
-  rw [round_eq_iff, Set.mem_Ico]
-  have key : 1 / t * x ^ n = (c n : ℝ) + (U ((6 - t) / 2) n - (x⁻¹) ^ n) / t := by
-    have hxn : x ^ n = (c n : ℝ) * t + (U ((6 - t) / 2) n - (x⁻¹) ^ n) := by linarith
-    rw [hxn]
-    generalize (U ((6 - t) / 2) n - (x⁻¹) ^ n) = D
-    field_simp
-  rw [key]
-  have hd : |(U ((6 - t) / 2) n - (x⁻¹) ^ n) / t| < 1 / 2 := by
-    rw [abs_div, abs_of_pos ht0, div_lt_iff₀ ht0, abs_lt]
-    constructor <;> nlinarith
-  rw [abs_lt] at hd
-  constructor <;> linarith [hd.1, hd.2]
+  rw [round_eq_iff, Set.mem_Ico, one_div_mul_eq_div]
+  exact ⟨(le_div_iff₀ ht0).2 (by nlinarith [hv.1, hpow]),
+    (div_lt_iff₀ ht0).2 (by nlinarith [hv.2, hpow0])⟩
 
 theorem a_eq_c (n : ℕ) (hn : 1 ≤ n) : a n = c n := by
   have h20 : ((6 - 4) * 6 + 8 : ℝ) = 20 := by norm_num
